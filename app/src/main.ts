@@ -18,6 +18,8 @@ import { ElevationGrid } from "./terrain/elevationGrid";
 import { addParcelOutline } from "./terrain/parcel";
 import { addThermalLayer, LEGEND_STYLE } from "./thermal/themis";
 import { addTrafficabilityLayer } from "./terrain/trafficability";
+import { addLineOfSightLayer } from "./terrain/lineOfSight";
+import { addReliefLayers } from "./terrain/reliefLayers";
 import { createEnvironmentLayer } from "./environment/layer";
 import { esc } from "./ui/format";
 import { createMissionContext, setUpInputModeMenu, setUpSettingsMenu } from "./ui/hud";
@@ -49,6 +51,10 @@ let viewer!: Cesium.Viewer;
 let sceneRoutes: ReturnType<typeof createSceneRoutes> | null = null;
 let routeProfile: ReturnType<typeof createRouteProfile> | null = null;
 let tracking: ReturnType<typeof createTracking> | null = null;
+/** Departure of the current request and, while tracking runs, the simulated clock (UTC ms). */
+let departureMs: number | null = null;
+let simulatedMs: number | null = null;
+let onSimulatedClock: ((ms: number | null) => void) | null = null;
 let activeResponse: PlanResponse | null = null;
 let activeAlternative: string | null = null;
 let recommendationSequence = 0;
@@ -187,6 +193,18 @@ async function main() {
     traffic.setShift(panel.getParcel()?.geographic_adapter?.horizontal_shift_m);
     traffic.setLimit(panel.getSlopeLimit());
   });
+  // Line of sight from the departure point, and relief (sun shading at the mission hour, contours).
+  const lineOfSight = addLineOfSightLayer(viewer);
+  const relief = addReliefLayers(viewer, await elevationGrid);
+  onSimulatedClock = (ms) => { relief.sun.setInstant(ms ?? departureMs); layers.refresh(); };
+  panel.onChange((request) => {
+    const shift = panel.getParcel()?.geographic_adapter?.horizontal_shift_m;
+    lineOfSight.setShift(shift);
+    void lineOfSight.setOrigin(request.origin.type === "poi" ? request.origin.poi_id : null).then(() => layers.refresh());
+    relief.setShift(shift);
+    departureMs = Date.parse(request.mission.departure_utc);
+    if (simulatedMs === null) relief.sun.setInstant(departureMs);
+  });
   // Environment of the chosen sol: REMS report for the departure date (historical, observed).
   const environment = createEnvironmentLayer(viewer);
   panel.onChange((request) => environment.setDeparture(request.mission.departure_utc));
@@ -255,6 +273,61 @@ async function main() {
           <p class="ly-note">${esc(t("layers.traffic.note"))}</p>
           ${stale ? `<p class="ly-note ly-warn">${esc(t("layers.traffic.stale"))}</p>` : ""}`;
       },
+    },
+    {
+      id: "line-of-sight",
+      section: "analysis",
+      dataClass: "topografica",
+      name: "layers.los",
+      origin: "MRO · HiRISE DTM",
+      sourceId: "hirise_dtm",
+      pendingKey: "layers.los.missing",
+      status: () => lineOfSight.status() === "missing" ? "pending" : "loaded",
+      visibility: { get: () => lineOfSight.isVisible(), set: (on) => { void lineOfSight.setVisible(on).then(() => layers.refresh()); } },
+      summary: () => {
+        if (!lineOfSight.isVisible()) return "";
+        if (!lineOfSight.hasOrigin()) return t("layers.los.noOrigin");
+        const share = lineOfSight.visibleShare();
+        return share === null ? "" : t("layers.los.summary", { pct: Math.round(share * 100) });
+      },
+      legend: () => {
+        const h = lineOfSight.heights();
+        return `<ul class="ly-traffic">
+            <li><span class="ly-sw" style="background:rgba(63,240,255,.6)"></span>${esc(t("layers.los.visible"))}</li>
+            <li><span class="ly-sw" style="background:rgba(40,30,90,.7)"></span>${esc(t("layers.los.hidden"))}</li></ul>
+          <p class="ly-note">${esc(t("layers.los.note", { base: h?.base_height_m ?? 5, receiver: h?.receiver_height_m ?? 2 }))}</p>`;
+      },
+    },
+    {
+      id: "sun-shading",
+      section: "terrain",
+      dataClass: "topografica",
+      name: "layers.sun",
+      origin: "MRO · HiRISE DTM",
+      sourceId: "hirise_dtm",
+      pendingKey: "layers.relief.missing",
+      status: () => relief.available() ? "loaded" : "pending",
+      visibility: { get: () => relief.sun.isVisible(), set: (on) => { relief.sun.setVisible(on); layers.refresh(); } },
+      summary: () => {
+        const sun = relief.sun.position();
+        if (!sun || !relief.sun.isVisible()) return "";
+        if (sun.elevationDeg <= 0) return t("layers.sun.night");
+        const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+        return t("layers.sun.summary", { el: Math.round(sun.elevationDeg), dir: dirs[Math.round(sun.azimuthDeg / 45) % 8] });
+      },
+      legend: () => `<p class="ly-note">${esc(t("layers.sun.note"))}</p>`,
+    },
+    {
+      id: "contours",
+      section: "terrain",
+      dataClass: "topografica",
+      name: "layers.contours",
+      origin: "MRO · HiRISE DTM",
+      sourceId: "hirise_dtm",
+      pendingKey: "layers.relief.missing",
+      status: () => relief.available() ? "loaded" : "pending",
+      visibility: { get: () => relief.contours.isVisible(), set: (on) => { relief.contours.setVisible(on); layers.refresh(); } },
+      legend: () => `<p class="ly-note">${esc(t("layers.contours.note", { every: relief.contours.intervalM, index: relief.contours.indexM }))}</p>`,
     },
     {
       id: "themis",
@@ -344,7 +417,7 @@ async function main() {
   tracking = createTracking(viewer, routeProfile.slot, await elevationGrid,
     { getParcel: () => panel.getParcel(), setProfileProgress: (d) => routeProfile?.setProgress(d),
       onLegs: (outboundId, returnId) => routeProfile?.setLegs(outboundId, returnId),
-      onClock: (ms) => weather.setNow(ms) });
+      onClock: (ms) => { weather.setNow(ms); simulatedMs = ms; onSimulatedClock?.(ms); } });
   if (activeResponse) void showSceneResponse(activeResponse);
   Object.assign(window, { missionRoutes: sceneRoutes });
   panel.onChange(() => layers.refresh());

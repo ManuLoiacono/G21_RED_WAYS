@@ -771,6 +771,20 @@ export const es = {
   "layers.traffic.nogo": "No pasa (NO-GO): supera el límite; el motor no entra",
   "layers.traffic.note": "Pendiente real del DTM HiRISE (máximo por celda de 2 m), la misma que usa el motor. Cambia con el equipo: manda el integrante más limitado. No muestra la pendiente entre celdas ni rocas chicas.",
   "layers.traffic.stale": "La grilla exportada es de otra versión del paquete: volvé a correr scripts.build_slope_grid.",
+  "layers.los": "Línea de vista desde la salida",
+  "layers.los.missing": "Falta generar: python -m scripts.build_visibility_grid",
+  "layers.los.summary": "Se ve el {pct} % de la parcela",
+  "layers.los.noOrigin": "Sin datos para este punto de salida",
+  "layers.los.visible": "Con línea de vista al punto de salida",
+  "layers.los.hidden": "Oculto por el relieve",
+  "layers.los.note": "Línea de vista geométrica sobre el DTM HiRISE (antena {base} m, receptor {receiver} m), la misma que usa el criterio de visibilidad. No es cobertura de radio.",
+  "layers.sun": "Sol a la hora de la misión",
+  "layers.sun.summary": "Sol a {el}° sobre el horizonte, desde el {dir}",
+  "layers.sun.night": "Sol bajo el horizonte: de noche",
+  "layers.sun.note": "Oscurece las laderas según cuánto le dan la espalda al sol a la hora de salida (o a la del seguimiento simulado). Posición del sol con el método Mars24, como la luz diurna del motor. Es sombreado por orientación, no sombras proyectadas: el motor no evalúa sombras del terreno.",
+  "layers.contours": "Curvas de nivel",
+  "layers.contours.note": "Cada {every} m; las más marcadas, cada {index} m. Del DTM HiRISE de 1 m.",
+  "layers.relief.missing": "Falta la grilla de elevación HiRISE (scripts/build_hirise_tiles.py)",
 } as const;
 
 export type MessageKey = keyof typeof es;

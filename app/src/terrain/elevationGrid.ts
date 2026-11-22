@@ -34,7 +34,8 @@ export interface TerrainSample {
 export class ElevationGrid {
   private constructor(
     readonly info: GridInfo,
-    private readonly data: Uint16Array,
+    /** Raw encoded elevations (row-major from the north-west cell); see GridInfo for decoding. */
+    readonly data: Uint16Array,
   ) {}
 
   /** Loads the grid; undefined if it has not been built on this machine. */

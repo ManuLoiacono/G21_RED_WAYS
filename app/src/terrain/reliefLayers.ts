@@ -1,0 +1,142 @@
+import * as Cesium from "cesium";
+import type { ElevationGrid } from "./elevationGrid";
+import { drape, type GridFrame, type Shift } from "./gridDrape";
+import { sunPosition, type SunPosition } from "./marsSun";
+
+/**
+ * Relief overlays from the HiRISE 1 m DTM grid (display only):
+ *
+ * - Sun shading at the mission hour: each cell is darkened by how much it faces away from the
+ *   sun at the shown instant (departure or simulated clock). Sun position: Mars24 geometry, the
+ *   same as the engine's daylight. This is slope-facing (self) shading, NOT cast shadows; the
+ *   engine does not evaluate terrain shadow.
+ * - Contour lines every 5 m (index lines every 25 m), from DTM elevations.
+ */
+const SHADE_STEP = 2; // shade on a 2 m grid (enough for a texture, 4× fewer cells)
+const CONTOUR_M = 5;
+const INDEX_EVERY = 5;
+const SUN_TOLERANCE_DEG = 0.75; // recompute shading only when the sun moved this much
+
+export function addReliefLayers(viewer: Cesium.Viewer, grid: ElevationGrid | undefined) {
+  const sunSource = new Cesium.CustomDataSource("sun-shading");
+  const contourSource = new Cesium.CustomDataSource("contours");
+  sunSource.show = contourSource.show = false;
+  void viewer.dataSources.add(sunSource);
+  void viewer.dataSources.add(contourSource);
+  const info = grid?.info;
+  let shift: Shift = info ? info.scene_shift_m : { east: 0, north: 0 };
+  let instant: number | null = null;
+  let sun: SunPosition | null = null;
+  let painted: SunPosition | null = null;
+  let contoursDrawn = false;
+  const sunCanvas = document.createElement("canvas");
+  const contourCanvas = document.createElement("canvas");
+
+  const centre = info ? {
+    lon: ((info.x0_m + (info.cols / 2) * info.cell_m) / info.radius_m) * 180 / Math.PI,
+    lat: ((info.y0_m - (info.rows / 2) * info.cell_m) / info.radius_m) * 180 / Math.PI,
+  } : null;
+  const z = (r: number, c: number) => {
+    const v = grid!.data[r * info!.cols + c];
+    return v === info!.nodata ? NaN : info!.z_min_m + v * info!.scale_m;
+  };
+  const frame = (step: number, cols: number, rows: number): GridFrame => ({
+    // Coarse cell c is centred on fine cell c·step, so the north-west centre is the grid's own.
+    westCenterX: info!.x0_m, northCenterY: info!.y0_m,
+    cellX: info!.cell_m * step, cellY: info!.cell_m * step, cols, rows, radius: info!.radius_m,
+  });
+
+  // Unit normals on the coarser shading grid, computed once (east, north, up).
+  let normals: Float32Array | null = null;
+  let sCols = 0, sRows = 0;
+  function ensureNormals() {
+    if (normals || !info) return;
+    sCols = Math.floor(info.cols / SHADE_STEP); sRows = Math.floor(info.rows / SHADE_STEP);
+    normals = new Float32Array(sCols * sRows * 3).fill(NaN);
+    const d = info.cell_m * SHADE_STEP;
+    for (let r = 1; r < sRows - 1; r++) {
+      for (let c = 1; c < sCols - 1; c++) {
+        const R = r * SHADE_STEP, C = c * SHADE_STEP;
+        const dzdx = (z(R, C + SHADE_STEP) - z(R, C - SHADE_STEP)) / (2 * d);
+        const dzdy = (z(R - SHADE_STEP, C) - z(R + SHADE_STEP, C)) / (2 * d); // north is up (row − 1)
+        const n = Math.hypot(dzdx, dzdy, 1);
+        const o = (r * sCols + c) * 3;
+        normals[o] = -dzdx / n; normals[o + 1] = -dzdy / n; normals[o + 2] = 1 / n;
+      }
+    }
+  }
+
+  function paintSun() {
+    if (!info || !centre || instant === null || !sunSource.show) return;
+    sun = sunPosition(instant, centre.lon, centre.lat);
+    if (painted && Math.abs(painted.elevationDeg - sun.elevationDeg) < SUN_TOLERANCE_DEG &&
+        Math.abs(((painted.azimuthDeg - sun.azimuthDeg + 540) % 360) - 180) < SUN_TOLERANCE_DEG) return;
+    ensureNormals();
+    const el = sun.elevationDeg * Math.PI / 180, az = sun.azimuthDeg * Math.PI / 180;
+    const sx = Math.sin(az) * Math.cos(el), sy = Math.cos(az) * Math.cos(el), sz = Math.sin(el);
+    sunCanvas.width = sCols; sunCanvas.height = sRows;
+    const g = sunCanvas.getContext("2d")!;
+    const image = g.createImageData(sCols, sRows);
+    const night = sun.elevationDeg <= 0;
+    for (let i = 0; i < sCols * sRows; i++) {
+      const nx = normals![i * 3];
+      if (Number.isNaN(nx)) continue;
+      // Light on the surface (0 = facing away / sun down, 1 = facing the sun).
+      const light = night ? 0 : Math.max(0, nx * sx + normals![i * 3 + 1] * sy + normals![i * 3 + 2] * sz);
+      const o = i * 4;
+      image.data[o] = 12; image.data[o + 1] = 14; image.data[o + 2] = 40;
+      image.data[o + 3] = Math.round(210 * (1 - Math.min(1, light / Math.max(sz, 0.15))) ** 1.4);
+    }
+    g.putImageData(image, 0, 0);
+    painted = sun;
+    drape(sunSource, "sun-shading", frame(SHADE_STEP, sCols, sRows), shift, sunCanvas);
+  }
+
+  function paintContours() {
+    if (!info || contoursDrawn || !contourSource.show) return;
+    contourCanvas.width = info.cols; contourCanvas.height = info.rows;
+    const g = contourCanvas.getContext("2d")!;
+    const image = g.createImageData(info.cols, info.rows);
+    const band = (v: number) => Math.floor(v / CONTOUR_M);
+    for (let r = 0; r < info.rows - 1; r++) {
+      for (let c = 0; c < info.cols - 1; c++) {
+        const here = z(r, c), right = z(r, c + 1), down = z(r + 1, c);
+        if (Number.isNaN(here) || Number.isNaN(right) || Number.isNaN(down)) continue;
+        const b = band(here);
+        const crossed = b !== band(right) ? Math.max(b, band(right)) : b !== band(down) ? Math.max(b, band(down)) : null;
+        if (crossed === null) continue;
+        const index = crossed % INDEX_EVERY === 0;
+        const o = (r * info.cols + c) * 4;
+        image.data[o] = 255; image.data[o + 1] = index ? 236 : 245; image.data[o + 2] = index ? 170 : 230;
+        image.data[o + 3] = index ? 235 : 150;
+      }
+    }
+    g.putImageData(image, 0, 0);
+    contoursDrawn = true;
+    drape(contourSource, "contours", frame(1, info.cols, info.rows), shift, contourCanvas);
+  }
+
+  return {
+    available: () => !!info,
+    sun: {
+      isVisible: () => sunSource.show,
+      setVisible(on: boolean) { sunSource.show = on; if (on) { painted = null; paintSun(); } },
+      /** Instant shown (UTC ms): departure, or the simulated clock while tracking. */
+      setInstant(ms: number | null) { instant = ms; paintSun(); },
+      position: () => sun ?? (info && centre && instant !== null ? sunPosition(instant, centre.lon, centre.lat) : null),
+    },
+    contours: {
+      isVisible: () => contourSource.show,
+      setVisible(on: boolean) { contourSource.show = on; if (on) paintContours(); },
+      intervalM: CONTOUR_M,
+      indexM: CONTOUR_M * INDEX_EVERY,
+    },
+    setShift(next: Shift | null | undefined) {
+      const s = next ?? shift;
+      if (s.east === shift.east && s.north === shift.north) return;
+      shift = s;
+      if (painted) { painted = null; paintSun(); }
+      if (contoursDrawn && info) drape(contourSource, "contours", frame(1, info.cols, info.rows), shift, contourCanvas);
+    },
+  };
+}
