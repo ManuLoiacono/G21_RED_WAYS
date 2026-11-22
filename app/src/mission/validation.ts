@@ -1,4 +1,4 @@
-import { DRAFT_SCHEMA, type Catalogs, type Health, type Parcel, type PlanResponse, type ProgressResponse, type Recommendations, type ReachableArea } from "./draft";
+import { DRAFT_SCHEMA, type Catalogs, type Health, type Parcel, type PlanResponse, type Outlook, type ProgressResponse, type Recommendations, type ReachableArea } from "./draft";
 import { decodeArea } from "./area";
 
 type Obj = Record<string, unknown>;
@@ -122,4 +122,13 @@ export function isProgressResponse(x: unknown): x is ProgressResponse {
       object(o.metrics) && metricKeys.every((k) => object(o.metrics) && nullableNum(o.metrics[k])) && Array.isArray(o.checks) &&
       object(o.return) && Array.isArray(o.return.xy_m) && o.return.xy_m.every(pair)) &&
     Array.isArray(x.options) && x.options.length >= 1 && (x.options[0] as Obj).id === "continue";
+}
+
+export function isOutlook(x: unknown): x is Outlook {
+  const q = (f: unknown) => object(f) && str(f.units) && ["p10", "p50", "p90"].every((k) => nullableNum(f[k]));
+  return object(x) && finiteJson(x) && x.schema_version === "p1-outlook-1" && object(x.request_echo) && str(x.request_echo.request_id) &&
+    object(x.clock) && str(x.clock.at_utc) && num(x.clock.sol) && num(x.clock.lmst_hours) && num(x.clock.sol_s) &&
+    list(x.days, (d) => num(d.sol) && object(d.forecasts) && Object.values(d.forecasts).every(q) &&
+      (d.sunrise_utc === null || str(d.sunrise_utc)) && (d.sunset_utc === null || str(d.sunset_utc))) &&
+    object(x.observations) && Object.values(x.observations).every((o) => object(o) && num(o.value) && str(o.units)) && str(x.scope);
 }

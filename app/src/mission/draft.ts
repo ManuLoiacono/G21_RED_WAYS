@@ -221,3 +221,17 @@ export interface ProgressResponse {
   not_evaluated: string[];
   scope: string;
 }
+
+/** Weather outlook (p1-outlook-1): decision-safe forecasts per sol and geometric daylight. */
+export interface OutlookForecast { units: string; lead_sols: number | null; issued_at_utc: string | null; model_id: string | null; p10: number | null; p50: number | null; p90: number | null }
+export interface OutlookDay { sol: number; forecasts: Record<string, OutlookForecast>; sunrise_utc: string | null; sunset_utc: string | null }
+export interface Outlook {
+  schema_version: "p1-outlook-1";
+  request_echo: { request_id: string; revision: number };
+  decision_cutoff_utc: string;
+  location: { lon_east_deg: number; lat_deg: number };
+  clock: { at_utc: string; sol: number; lmst_hours: number; sol_s: number };
+  days: OutlookDay[];
+  observations: Record<string, { value: number; units: string; observation_end_utc: string | null; source_id: string }>;
+  scope: string;
+}

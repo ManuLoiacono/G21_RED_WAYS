@@ -25,7 +25,8 @@ import { createSceneRoutes } from "./mission/sceneRoutes";
 import { createRouteProfile } from "./ui/routeProfile";
 import { createTracking } from "./mission/tracking";
 import { createScenePois } from "./mission/scenePois";
-import { requestRecommendations, requestArea } from "./mission/api";
+import { requestRecommendations, requestArea, requestOutlook } from "./mission/api";
+import { createWeather } from "./weather/weather";
 import { calculationKey } from "./mission/request";
 import type { PlanRequest, ReachableArea } from "./mission/draft";
 import { createSceneArea } from "./mission/sceneArea";
@@ -310,7 +311,8 @@ async function main() {
   // Simulated tracking (marker on the route + delay event reevaluated by the engine) lives in the profile dock.
   tracking = createTracking(viewer, routeProfile.slot, await elevationGrid,
     { getParcel: () => panel.getParcel(), setProfileProgress: (d) => routeProfile?.setProgress(d),
-      onLegs: (outboundId, returnId) => routeProfile?.setLegs(outboundId, returnId) });
+      onLegs: (outboundId, returnId) => routeProfile?.setLegs(outboundId, returnId),
+      onClock: (ms) => weather.setNow(ms) });
   if (activeResponse) void showSceneResponse(activeResponse);
   Object.assign(window, { missionRoutes: sceneRoutes });
   panel.onChange(() => layers.refresh());
@@ -413,6 +415,23 @@ function updateAreaState(value: ReachableArea | string, visible: boolean) {
 }
 const context = createMissionContext(document.getElementById("hudContext")!);
 panel.onChange((request) => context.update(request));
+// Mars weather pill (top bar): refreshed when what it depends on changes, even before calculating.
+const weather = createWeather(document.querySelector(".hud-actions")!, document.getElementById("openSources"));
+let outlookKey = "";
+let outlookTimer = 0;
+let outlookSequence = 0;
+panel.onChange((request) => {
+  const key = JSON.stringify([request.parcel, request.scenario, request.origin, request.mission.departure_utc]);
+  if (key === outlookKey) return;
+  outlookKey = key;
+  window.clearTimeout(outlookTimer);
+  outlookTimer = window.setTimeout(async () => {
+    const mine = ++outlookSequence;
+    if (!panel.getParcel()?.geographic_adapter) { weather.setOutlook(null); return; }
+    const result = await requestOutlook(request);
+    if (mine === outlookSequence) weather.setOutlook(result.ok ? result.data : null);
+  }, 400);
+});
 panel.onError((message) => results.failed(message));
 panel.onStale(() => { recommendationSequence += 1; areaSequence += 1; areaWanted = false; activeArea = null; sceneArea?.clear(); activeResponse = null; activeAlternative = null; results.clear(); sceneRoutes?.clear(); routeProfile?.clear(); tracking?.clear(); });
 async function showSceneResponse(response: PlanResponse) {
@@ -428,6 +447,9 @@ async function showSceneResponse(response: PlanResponse) {
 document.addEventListener("plan-response", (event) => {
   activeResponse = (event as CustomEvent<PlanResponseEvent>).detail.response;
   results.show(activeResponse);
+  const start = Date.parse(activeResponse.request_echo.mission.departure_utc);
+  const reserved = activeResponse.alternatives[0]?.metrics.reserved_total_s;
+  weather.setMission(start, reserved === null || reserved === undefined ? null : start + reserved * 1000);
 });
 results.onSelect((id) => { activeAlternative = id; if (activeResponse) void showSceneResponse(activeResponse); });
 document.addEventListener("compare-calculated-routes", () => panel.compare());

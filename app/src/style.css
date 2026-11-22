@@ -1016,3 +1016,47 @@ button.wz-sum { position: relative; }
 .demo-playing .demo-clock-pulse { animation: demo-clock 2s ease-in-out infinite; }
 @keyframes demo-clock { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .demo-playing .demo-clock-pulse { animation: none; } }
+
+/* Mars weather: compact pill in the top bar + collapsible panel (bottom sheet on narrow screens). */
+.wx-pill { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; height: 30px; border-radius: 999px;
+  border: 1px solid var(--ui-line); background: rgba(255, 255, 255, .05); color: var(--ui-fg); font: var(--ui-font); cursor: pointer; white-space: nowrap; }
+.wx-pill:hover, .wx-pill[aria-expanded="true"] { border-color: rgba(255, 214, 102, .55); background: rgba(255, 214, 102, .1); }
+.wx-pill strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+.wx-pill span { color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.wx-pill.is-sim { border-color: rgba(255, 214, 102, .45); }
+.wx-pill .wx-chev { font-size: 10px; }
+.wx-ico { width: 18px; height: 18px; flex: none; }
+.wx-l-day, .wx-l-sunrise, .wx-l-sunset { color: #ffd666; }
+.wx-l-night { color: #b9c4ff; }
+.wx-panel { position: fixed; top: 64px; right: 12px; z-index: 40; width: 320px; max-height: calc(100vh - 80px); overflow-y: auto;
+  padding: 12px 14px; border-radius: 14px; border: 1px solid var(--ui-line); background: var(--ui-bg); backdrop-filter: var(--ui-blur);
+  box-shadow: var(--ui-shadow); color: var(--ui-fg); font: var(--ui-font); box-sizing: border-box; }
+.wx-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.wx-place { margin: 0; color: var(--ui-muted); font-size: 11.5px; }
+.wx-sim { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: rgba(255, 214, 102, .15); color: #ffe2a3; font-size: 10px; }
+.wx-now { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.wx-now .wx-ico { width: 28px; height: 28px; }
+.wx-temp { font-size: 34px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wx-sub { margin: 2px 0 0; color: var(--ui-muted); font-size: 12px; }
+.wx-close { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--ui-line); background: none; color: var(--ui-fg); cursor: pointer; }
+.wx-hours { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; margin-top: 12px; text-align: center; }
+.wx-hours > div { display: grid; justify-items: center; gap: 3px; padding: 5px 0; border-radius: 9px; font-variant-numeric: tabular-nums; }
+.wx-hours span { color: var(--ui-muted); font-size: 11px; }
+.wx-hours .is-mission { background: var(--ui-accent-soft); outline: 1px solid rgba(63, 240, 255, .35); }
+.wx-hours .is-mission span { color: var(--ui-accent); }
+.wx-label { margin: 12px 0 4px; color: var(--ui-muted); font-size: 11.5px; }
+.wx-days { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.wx-days li { display: grid; grid-template-columns: 58px 18px 34px minmax(0, 1fr) 34px; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.wx-min { color: var(--ui-muted); text-align: right; }
+.wx-bar { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); }
+.wx-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #7aa8ff, #ffb347); }
+.wx-extra { margin: 10px 0 0; font-size: 12px; }
+.wx-note { margin: 6px 0 0; color: var(--ui-muted); font-size: 10.5px; line-height: 1.35; }
+.rs-weather { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 6px 10px;
+  border-radius: 10px; border: 1px solid var(--ui-line); font-size: 12px; }
+.rs-weather-btn, .tk-weather { padding: 3px 9px; border-radius: 7px; border: 1px solid rgba(255, 214, 102, .45); background: rgba(255, 214, 102, .08);
+  color: #ffe2a3; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+@media (max-width: 700px) {
+  .wx-pill span:not(.wx-chev) { display: none; }
+  .wx-panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-height: 70vh; border-radius: 16px 16px 0 0; }
+}

@@ -1,4 +1,4 @@
-import { environmentContext, terrainContext } from "./context";
+import { environmentContext, environmentSummary, terrainContext } from "./context";
 import { getLanguage, onLanguageChange, t, tOr, type MessageKey } from "../i18n";
 import { esc } from "../ui/format";
 import { infoButton } from "../provenance/sources";
@@ -81,7 +81,7 @@ export function createResultsPanel(root: HTMLElement) {
           <small class="rs-smooth" title="${esc(t("rs.smoothedHint"))}">· ${esc(t("rs.smoothed"))}</small>
           ${r.alternatives.length > 1 ? `<span class="rs-legend-others"><span class="sw sw-other"></span>${esc(t("rs.otherAlternatives"))}</span>` : ""}</p>` : ""}
         <p class="mp-hint">${esc(t("demo.selection"))}</p>
-        ${environmentContext(selected, r.alternatives.length === 1 ? r.environment : undefined)}
+        ${environmentSummary(selected, r.alternatives.length === 1 ? r.environment : undefined)}
         ${compareBlock(r)}
         ${r.alternatives.length === 0 ? `<p>${esc(t("rs.noAlternatives"))}</p>` : ""}
         <ul class="rs-cards">${r.alternatives.map(card).join("")}</ul>
@@ -94,6 +94,7 @@ export function createResultsPanel(root: HTMLElement) {
         ${suggestionStatus ? `<p class="rs-status" role="status">${esc(suggestionStatus === "busy" ? t("mp.status.calculating") : suggestionStatus)}</p>` : ""}
         ${suggestions ? `<section class="rs-suggestions"><p class="mp-hint">${esc(t("nx.bounded", { attempted: suggestions.attempted, cap: suggestions.cap }))}</p>${suggestions.proposals.length ? suggestions.proposals.map((p, index) => `<article class="rs-card rs-proposal"><p><span class="rs-badge" data-status="${esc(p.assessment ?? "")}">${esc(statusLabel(p.assessment))}</span>${p.assessment !== "viable_model" ? ` · ${esc(t("nx.unproven"))}` : ""}</p><p>${esc(t("nx.proposedTeam"))}: ${p.team_summary.map((m) => `${esc(m.name)} (${m.payload_kg} kg)`).join(" · ")}</p><p>${esc(t("nav.departureUtc"))}: ${esc(p.proposed_request.mission.departure_utc)}</p><p>${esc(t("nx.delta", { time: seconds(p.delta.elapsed_s ?? null), ascent: p.delta.ascent_m ?? t("nav.unavailableValue"), interruption: seconds(p.delta.max_without_confirmed_s ?? null) }))}</p><button type="button" data-proposal="${index}">${esc(t("nx.apply"))}</button></article>`).join("") : `<p>${esc(t("nx.noSuggestion"))}</p>`}</section>` : ""}
         <details class="rs-section" data-detail="technical"><summary>${esc(t("rs.technical"))}</summary>
+          ${environmentContext(selected, r.alternatives.length === 1 ? r.environment : undefined)}
           <details data-detail="evidence"><summary>${esc(t("nav.evidence"))}</summary>
             <p>${esc(t("nav.missingRequired"))}: ${esc(evidence.missing_required.join(", ") || t("nav.none"))}</p>
             <p>${esc(t("nav.missingOptional"))}: ${esc(evidence.missing_optional_variables.join(", ") || t("nav.none"))}</p>
@@ -215,6 +216,7 @@ export function createResultsPanel(root: HTMLElement) {
     const target = e.target as HTMLElement;
     if (target.closest('[data-act="collapse"]')) { collapsed = !collapsed; render(); }
     if (target.closest('[data-act="focus-route"]')) root.dispatchEvent(new CustomEvent("focus-calculated-route", { bubbles: true }));
+    if (target.closest('[data-act="weather"]')) document.dispatchEvent(new CustomEvent("open-weather"));
     if (target.closest('[data-act="compare"]') && !comparing) { comparing = true; failure = ""; render(); root.dispatchEvent(new CustomEvent("compare-calculated-routes", { bubbles: true })); }
     if (target.closest('[data-act="area"]')) root.dispatchEvent(new CustomEvent("toggle-reachable-area", { bubbles: true }));
     if (target.closest('[data-act="recommend"]')) root.dispatchEvent(new CustomEvent("request-calculated-recommendations", { bubbles: true }));

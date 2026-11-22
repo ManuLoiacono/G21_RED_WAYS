@@ -42,3 +42,18 @@ export function terrainContext(alt: Alternative): string {
     <dl class="rs-metrics">${(["looser", "intermediate", "firmer", "unknown"] as const).map((band) => `<div><dt>${esc(t(`context.${band}`))}</dt><dd>${esc(number(terrain.categories![band].distance_m))} m</dd></div>`).join("")}</dl>
     ${unknown.distance_m > 0 || terrain.status === "partial" ? `<p>${esc(t("context.partial"))}</p>` : ""}</details>`;
 }
+
+/** One-line weather summary (forecast p50 low/high of the mission sol) with a button to the weather panel. */
+export function environmentSummary(alt: Alternative | undefined, fallback?: PlanResponse["environment"]): string {
+  const evidence = alt?.environment ?? fallback;
+  if (!evidence) return "";
+  const value = (variable: string) => {
+    const r = evidence.decision_records.map((item) => item.record as unknown).find((x): x is Record<string, unknown> => object(x) && x.kind === "forecast" && x.variable === variable);
+    const q = r && object(r.quantiles) ? r.quantiles : null;
+    return r && q && finite(q.p50) ? { v: q.p50, sol: r.target_sol } : null;
+  };
+  const min = value("daily_min_temp_c"), max = value("daily_max_temp_c");
+  if (!min || !max) return "";
+  return `<p class="rs-weather">${esc(t("weather.summary", { sol: String(max.sol ?? ""), min: `${Math.round(min.v)}°`, max: `${Math.round(max.v)}°` }))}
+    <button type="button" class="rs-weather-btn" data-act="weather">${esc(t("weather.show"))}</button></p>`;
+}

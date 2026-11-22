@@ -1,4 +1,3 @@
-import { simulationEnvironment } from "./simulationEnvironment";
 import * as Cesium from "cesium";
 import { onLanguageChange, t, tOr } from "../i18n";
 import { esc } from "../ui/format";
@@ -32,7 +31,9 @@ function moveOf(leg: Move["leg"], xy: Pair[], dur: number): Move {
 export function createTracking(viewer: Cesium.Viewer, mount: HTMLElement, grid: ElevationGrid | undefined,
   hooks: { getParcel: () => Parcel | null; setProfileProgress: (d: number | null) => void;
     /** The followed outbound/return alternatives changed (the profile shows exactly these legs). */
-    onLegs?: (outboundId: string, returnId: string) => void }) {
+    onLegs?: (outboundId: string, returnId: string) => void;
+    /** Simulated clock (UTC ms) while the tracking is open; null when it closes. */
+    onClock?: (ms: number | null) => void }) {
   const root = document.createElement("div");
   root.className = "tk";
   mount.appendChild(root);
@@ -171,18 +172,10 @@ export function createTracking(viewer: Cesium.Viewer, mount: HTMLElement, grid: 
     const { p } = planTime(t0);
     const state = stateAt(p);
     place(state);
+    hooks.onClock?.(open && response ? Date.parse(response.request_echo.mission.departure_utc) + t0 * 1000 : null);
     const bar = root.querySelector<HTMLElement>(".tk-bar i");
     if (bar) bar.style.width = `${(100 * t0 / Math.max(simEnd(), 1)).toFixed(2)}%`;
-    const environment = root.querySelector<HTMLElement>(".tk-environment");
-    if (environment && response && alt) {
-      const html = simulationEnvironment(alt, response, t0);
-      if (environment.dataset.html !== html) {
-        const opened = environment.querySelector("details")?.open;
-        environment.innerHTML = html; environment.dataset.html = html;
-        const details = environment.querySelector("details"); if (details && opened) details.open = true;
-      }
-      environment.classList.toggle("demo-playing", playing);
-    }
+    // Weather during the simulation lives in the top-bar weather pill (it follows this clock).
     const clock = root.querySelector(".tk-clock");
     if (clock) clock.textContent = `T+${hms(t0)} / ${hms(simEnd())}`;
     const phase = root.querySelector(".tk-phase");
@@ -317,7 +310,7 @@ export function createTracking(viewer: Cesium.Viewer, mount: HTMLElement, grid: 
         ${totalDelay() ? `<small>${esc(t("tk.totalDelay", { t: duration(totalDelay()) }))}</small>` : ""}
         ${decided && !pending ? `<small class="tk-decided">${esc(t("tk.decided", { option: t(`tk.option.${decided.id}`), margin: duration(decided.response.options.find((o) => o.id === decided!.id)?.metrics.mission_margin_s ?? null) }))}</small>` : ""}
       </div>
-      <div class="tk-environment">${simulationEnvironment(alt, response, t0)}</div>
+      <div class="tk-environment"><button type="button" class="tk-weather" data-act="weather">${esc(t("weather.show"))}</button></div>
       ${error ? `<p class="tk-error" role="alert">${esc(error)}</p>` : ""}
       ${pending ? `<section class="tk-eval" role="status">
         <p>${esc(t("tk.evalIntro", { delay: duration(pendingAt?.added ?? 0), elapsed: duration(pending.elapsed_at_event_s) }))}</p>
@@ -337,6 +330,7 @@ export function createTracking(viewer: Cesium.Viewer, mount: HTMLElement, grid: 
     else if (act === "pause") pause();
     else if (act === "restart") { restart(); render(); }
     else if (act === "event") void delayEvent();
+    else if (act === "weather") document.dispatchEvent(new CustomEvent("open-weather"));
     else if (act === "pov") { follow = !follow; heading = null; if (!follow) release(); render(); update(); }
   });
   root.addEventListener("change", (e) => {
@@ -374,6 +368,6 @@ export function createTracking(viewer: Cesium.Viewer, mount: HTMLElement, grid: 
       if (chosen && r.geographic_adapter && legsUsable(chosen)) { response = r; alt = back = chosen; buildPlan(); }
       render(); update();
     },
-    clear() { response = null; alt = null; back = null; combo = null; plan = []; restart(false); open = false; follow = false; release(); render(); place(null); },
+    clear() { hooks.onClock?.(null); response = null; alt = null; back = null; combo = null; plan = []; restart(false); open = false; follow = false; release(); render(); place(null); },
   };
 }
