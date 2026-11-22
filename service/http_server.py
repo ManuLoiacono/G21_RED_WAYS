@@ -1,6 +1,7 @@
 """Small loopback-only development adapter for the unaccepted planning draft."""
 
 import argparse
+import gzip
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -16,6 +17,7 @@ from .validation import PlanningInputError, loads_strict
 
 ADAPTER_VERSION = "p2-http-local-1"
 DEFAULT_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+GZIP_MIN_BYTES = 1024
 ROUTES = {"/health": "GET", "/parcel": "GET", "/catalogs": "GET", "/plan": "POST", "/recommendations": "POST", "/reachable-area": "POST", "/reevaluate": "POST", "/outlook": "POST"}
 # Technical resource bounds, independent of scientific/operational thresholds.
 MAX_BODY_BYTES = 65_536
@@ -237,14 +239,24 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def _send_json(self, status, payload, *, extra_headers=()):
         body = encode_bounded(payload)
+        # Compress when the client accepts it (browsers always do): route/comparison JSON shrinks
+        # ~4-5x. Besides speed, responses above ~64 KB were stalled and reset by local HTTP
+        # inspection on some Windows machines, which the browser reported as "not JSON".
+        headers = getattr(self, "headers", None)
+        accepted = ",".join(headers.get_all("Accept-Encoding", [])) if headers is not None else ""
+        gzipped = len(body) > GZIP_MIN_BYTES and "gzip" in accepted.lower()
+        if gzipped:
+            body = gzip.compress(body, compresslevel=5)
         self.close_connection = True
         try:
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            if gzipped:
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
-            self.send_header("Vary", "Origin")
+            self.send_header("Vary", "Origin, Accept-Encoding")
             headers = getattr(self, "headers", None)
             origins = headers.get_all("Origin", []) if headers is not None else []
             if len(origins) == 1 and origins[0] in self.server.application.allowed_origins:
