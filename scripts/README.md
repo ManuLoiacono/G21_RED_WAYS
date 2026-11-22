@@ -83,3 +83,7 @@ engine/preparation interpreter. Run `python -m scripts.prepare_environment` to r
 the bounded JSON source inventory from the committed ML exports. This does not train
 models or download data. Real startup verifies this package and the analytical terrain;
 synthetic mode remains the explicit no-argument development mode.
+
+## Trafficability layer grid (`build_slope_grid.py`)
+
+`python -m scripts.build_slope_grid` exports the engine's per-cell slope gate (`terrain_slope_deg` of the verified analytical package) to `data/processed/gale/analytical/slope_grid.bin` + `slope_grid.json` (uint8 quarter degrees, rounded up; 255 = no coverage/excluded). The app's "Team trafficability" layer reads it from `/local-data/` and colours GO / SLOW-GO / NO-GO by the selected team's slope limit. Both files are generated locally (gitignored); rerun after a new package version. Test: `scripts/tests/test_slope_grid.py`.
