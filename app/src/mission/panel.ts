@@ -564,9 +564,9 @@ export function createMissionPanel(root: HTMLElement): MissionPanel {
   function preview() {
     if (!state) return;
     state.revision = gate.revision;
-    const pre = wizard.querySelector(".mp-json pre");
-    if (pre) pre.textContent = JSON.stringify(state, null, 2);
-    Object.assign(window, { lastPlanRequest: structuredClone(state) });
+    // The request JSON is only serialized while its panel is open (it was redone on every keystroke).
+    const json = wizard.querySelector<HTMLDetailsElement>(".mp-json");
+    if (json?.open) json.querySelector("pre")!.textContent = JSON.stringify(state, null, 2);
     listeners.forEach((cb) => cb(state!));
   }
   function notifyPreview() {
@@ -842,6 +842,11 @@ export function createMissionPanel(root: HTMLElement): MissionPanel {
   }
 
   wizard.addEventListener("input", onInput);
+  // Fill the request JSON when its panel is opened (toggle does not bubble: capture it).
+  wizard.addEventListener("toggle", (e) => {
+    const details = e.target as HTMLElement;
+    if (details.matches?.(".mp-json") && (details as HTMLDetailsElement).open && state) details.querySelector("pre")!.textContent = JSON.stringify(state, null, 2);
+  }, true);
   wizard.addEventListener("click", onClick);
   wizard.addEventListener("submit", (e) => e.preventDefault());
   wizard.addEventListener("keydown", (e) => {

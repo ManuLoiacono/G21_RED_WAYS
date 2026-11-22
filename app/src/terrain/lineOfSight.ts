@@ -31,7 +31,7 @@ export function addLineOfSightLayer(viewer: Cesium.Viewer) {
   let painted = "";
   let visibleShare: number | null = null;
   const cache = new Map<string, Uint8Array>();
-  const canvas = document.createElement("canvas");
+  let canvas = document.createElement("canvas");
 
   const ready = (async () => {
     try {
@@ -64,6 +64,7 @@ export function addLineOfSightLayer(viewer: Cesium.Viewer) {
     if (key === painted) return;
     const data = await states(poi);
     if (!data) { status = "missing"; return; }
+    canvas = document.createElement("canvas");
     canvas.width = info.cols; canvas.height = info.rows;
     const g = canvas.getContext("2d")!;
     const image = g.createImageData(info.cols, info.rows);

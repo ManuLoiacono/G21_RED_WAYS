@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { kickRender } from "../renderPump";
 
 /**
  * Trafficability layer (GO / SLOW-GO / NO-GO), military terrain-analysis style.
@@ -51,7 +52,7 @@ export function addTrafficabilityLayer(viewer: Cesium.Viewer) {
   let shift: Shift = { east: 0, north: 0 };
   let painted = "";
   let summary: TrafficSummary | null = null;
-  const canvas = document.createElement("canvas");
+  let canvas = document.createElement("canvas");
 
   const ready = (async () => {
     try {
@@ -71,6 +72,7 @@ export function addTrafficabilityLayer(viewer: Cesium.Viewer) {
     if (!info || !codes || !Number.isFinite(limit)) return;
     const key = `${limit}`;
     if (key === painted) return;
+    canvas = document.createElement("canvas");
     canvas.width = info.cols; canvas.height = info.rows;
     const g = canvas.getContext("2d")!;
     const image = g.createImageData(info.cols, info.rows);
@@ -96,6 +98,7 @@ export function addTrafficabilityLayer(viewer: Cesium.Viewer) {
     summary = { limit, go: go / total, slow: slow / total, nogo: nogo / total };
     painted = key;
     draw();
+    kickRender(2000);
   }
 
   function rectangle() {
@@ -115,17 +118,11 @@ export function addTrafficabilityLayer(viewer: Cesium.Viewer) {
       id: "trafficability",
       rectangle: {
         coordinates: rectangle(),
-        // A fresh canvas copy so Cesium re-uploads the texture after a recolour.
-        material: new Cesium.ImageMaterialProperty({ image: cloneCanvas(), transparent: true }),
+        // A new canvas per recolour, so Cesium uploads the new texture (no copy kept).
+        material: new Cesium.ImageMaterialProperty({ image: canvas, transparent: true }),
         classificationType: Cesium.ClassificationType.CESIUM_3D_TILE,
       },
     });
-  }
-  function cloneCanvas() {
-    const copy = document.createElement("canvas");
-    copy.width = canvas.width; copy.height = canvas.height;
-    copy.getContext("2d")!.drawImage(canvas, 0, 0);
-    return copy;
   }
 
   return {

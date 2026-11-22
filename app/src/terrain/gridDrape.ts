@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { kickRender } from "../renderPump";
 
 /**
  * Drapes a north-up raster (one pixel per grid cell) over the 3D tiles, moved by the parcel's
@@ -23,18 +24,20 @@ export function frameRectangle(f: GridFrame, shift: Shift): Cesium.Rectangle {
   return Cesium.Rectangle.fromDegrees(deg(west + shift.east), deg(south + shift.north), deg(east + shift.east), deg(north + shift.north));
 }
 
-/** Replaces the source's single draped rectangle with `canvas` (a copy, so Cesium re-uploads it). */
+/**
+ * Replaces the source's single draped rectangle with `canvas`. Callers paint into a NEW canvas each
+ * time (Cesium caches textures per image object), so no copies are kept in memory.
+ */
 export function drape(source: Cesium.CustomDataSource, id: string, frame: GridFrame, shift: Shift, canvas: HTMLCanvasElement) {
   source.entities.removeAll();
-  const copy = document.createElement("canvas");
-  copy.width = canvas.width; copy.height = canvas.height;
-  copy.getContext("2d")!.drawImage(canvas, 0, 0);
   source.entities.add({
     id,
     rectangle: {
       coordinates: frameRectangle(frame, shift),
-      material: new Cesium.ImageMaterialProperty({ image: copy, transparent: true }),
+      material: new Cesium.ImageMaterialProperty({ image: canvas, transparent: true }),
       classificationType: Cesium.ClassificationType.CESIUM_3D_TILE,
     },
   });
+  // Classification primitives become ready over a few frames.
+  kickRender(2000);
 }
