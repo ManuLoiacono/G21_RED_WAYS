@@ -760,4 +760,12 @@ export const en: Record<MessageKey, string> = {
   "weather.source": "Forecast from our models with Curiosity data up to the decision cutoff; reference-rover conditions, no cloud data.",
   "weather.summary": "Sol {sol} weather: low {min} · high {max}",
   "weather.show": "Show weather",
+  "layers.traffic": "Team trafficability",
+  "layers.traffic.missing": "Slope grid not built: python -m scripts.build_slope_grid",
+  "layers.traffic.summary": "Limit {limit}° · go {go} % · slow {slow} % · no-go {nogo} %",
+  "layers.traffic.go": "GO: slope up to 60 % of the limit",
+  "layers.traffic.slow": "SLOW-GO: between 60 % and the limit",
+  "layers.traffic.nogo": "NO-GO: above the limit; the engine does not enter",
+  "layers.traffic.note": "Real HiRISE DTM slope (maximum per 2 m cell), the same gate the engine uses. It changes with the team: the most limited member sets it. Not shown: grades between cells or small rocks.",
+  "layers.traffic.stale": "The exported grid belongs to another package version: run scripts.build_slope_grid again.",
 };

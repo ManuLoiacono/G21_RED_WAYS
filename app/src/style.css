@@ -1060,3 +1060,9 @@ button.wz-sum { position: relative; }
   .wx-pill span:not(.wx-chev) { display: none; }
   .wx-panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-height: 70vh; border-radius: 16px 16px 0 0; }
 }
+
+/* Trafficability legend. */
+.ly-traffic { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; gap: 4px; font-size: 11.5px; }
+.ly-traffic li { display: flex; align-items: center; gap: 8px; }
+.ly-sw { width: 14px; height: 10px; border-radius: 3px; flex: none; }
+.ly-warn { color: var(--ui-warn); }

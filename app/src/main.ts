@@ -17,6 +17,7 @@ import { createCursorReadout } from "./ui/readout";
 import { ElevationGrid } from "./terrain/elevationGrid";
 import { addParcelOutline } from "./terrain/parcel";
 import { addThermalLayer, LEGEND_STYLE } from "./thermal/themis";
+import { addTrafficabilityLayer } from "./terrain/trafficability";
 import { createEnvironmentLayer } from "./environment/layer";
 import { esc } from "./ui/format";
 import { createMissionContext, setUpInputModeMenu, setUpSettingsMenu } from "./ui/hud";
@@ -180,6 +181,12 @@ async function main() {
   // once the service reports it. Off by default.
   const thermal = addThermalLayer(viewer, panel.getParcel()?.geographic_adapter?.horizontal_shift_m);
   panel.onChange(() => thermal.setShift(panel.getParcel()?.geographic_adapter?.horizontal_shift_m));
+  // Trafficability (GO / SLOW-GO / NO-GO) from the engine's slope gate, coloured by the team's limit.
+  const traffic = addTrafficabilityLayer(viewer);
+  panel.onChange(() => {
+    traffic.setShift(panel.getParcel()?.geographic_adapter?.horizontal_shift_m);
+    traffic.setLimit(panel.getSlopeLimit());
+  });
   // Environment of the chosen sol: REMS report for the departure date (historical, observed).
   const environment = createEnvironmentLayer(viewer);
   panel.onChange((request) => environment.setDeparture(request.mission.departure_utc));
@@ -223,6 +230,31 @@ async function main() {
       status: () => environment.status(),
       visibility: { get: () => environment.isVisible(), set: (on) => environment.setVisible(on) },
       legend: () => environment.legend(),
+    },
+    {
+      id: "trafficability",
+      section: "analysis",
+      dataClass: "topografica",
+      name: "layers.traffic",
+      origin: "MRO · HiRISE DTM",
+      sourceId: "hirise_dtm",
+      pendingKey: "layers.traffic.missing",
+      status: () => traffic.status() === "missing" ? "pending" : "loaded",
+      visibility: { get: () => traffic.isVisible(), set: (on) => { void traffic.setVisible(on).then(() => layers.refresh()); } },
+      summary: () => {
+        const s = traffic.summary();
+        return s && traffic.isVisible() ? t("layers.traffic.summary", { limit: s.limit, go: Math.round(s.go * 100), slow: Math.round(s.slow * 100), nogo: Math.round(s.nogo * 100) }) : "";
+      },
+      legend: () => {
+        const grid = traffic.parcel(), current = panel.getParcel();
+        const stale = grid && current && (grid.id !== current.id || grid.version !== current.version);
+        return `<ul class="ly-traffic">
+            <li><span class="ly-sw" style="background:rgba(86,214,120,.75)"></span>${esc(t("layers.traffic.go"))}</li>
+            <li><span class="ly-sw" style="background:rgba(255,196,64,.85)"></span>${esc(t("layers.traffic.slow"))}</li>
+            <li><span class="ly-sw" style="background:rgba(240,70,60,.9)"></span>${esc(t("layers.traffic.nogo"))}</li></ul>
+          <p class="ly-note">${esc(t("layers.traffic.note"))}</p>
+          ${stale ? `<p class="ly-note ly-warn">${esc(t("layers.traffic.stale"))}</p>` : ""}`;
+      },
     },
     {
       id: "themis",

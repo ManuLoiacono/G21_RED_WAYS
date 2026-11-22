@@ -763,6 +763,14 @@ export const es = {
   "weather.source": "Pronóstico de nuestros modelos con datos de Curiosity hasta el corte de decisión; condiciones del rover de referencia, sin datos de nubes.",
   "weather.summary": "Clima del sol {sol}: mín {min} · máx {max}",
   "weather.show": "Ver clima",
+  "layers.traffic": "Transitabilidad del equipo",
+  "layers.traffic.missing": "Falta generar la grilla: python -m scripts.build_slope_grid",
+  "layers.traffic.summary": "Límite {limit}° · pasa {go} % · lento {slow} % · no pasa {nogo} %",
+  "layers.traffic.go": "Pasa (GO): pendiente hasta el 60 % del límite",
+  "layers.traffic.slow": "Lento (SLOW-GO): entre el 60 % y el límite",
+  "layers.traffic.nogo": "No pasa (NO-GO): supera el límite; el motor no entra",
+  "layers.traffic.note": "Pendiente real del DTM HiRISE (máximo por celda de 2 m), la misma que usa el motor. Cambia con el equipo: manda el integrante más limitado. No muestra la pendiente entre celdas ni rocas chicas.",
+  "layers.traffic.stale": "La grilla exportada es de otra versión del paquete: volvé a correr scripts.build_slope_grid.",
 } as const;
 
 export type MessageKey = keyof typeof es;
