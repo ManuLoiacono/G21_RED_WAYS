@@ -16,7 +16,7 @@ from .validation import PlanningInputError, loads_strict
 
 ADAPTER_VERSION = "p2-http-local-1"
 DEFAULT_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
-ROUTES = {"/health": "GET", "/parcel": "GET", "/catalogs": "GET", "/plan": "POST", "/recommendations": "POST", "/reachable-area": "POST", "/reevaluate": "POST"}
+ROUTES = {"/health": "GET", "/parcel": "GET", "/catalogs": "GET", "/plan": "POST", "/recommendations": "POST", "/reachable-area": "POST", "/reevaluate": "POST", "/outlook": "POST"}
 # Technical resource bounds, independent of scientific/operational thresholds.
 MAX_BODY_BYTES = 65_536
 MAX_TASKS = 64
@@ -352,11 +352,13 @@ class RequestHandler(BaseHTTPRequestHandler):
                 payload = app.health()
             elif parts.path == "/catalogs":
                 payload = export_catalogs()
-            elif parts.path in ("/recommendations", "/reachable-area", "/reevaluate"):
+            elif parts.path in ("/recommendations", "/reachable-area", "/reevaluate", "/outlook"):
                 if parts.path == "/recommendations":
                     from .recommendations import recommendations as extension
                 elif parts.path == "/reevaluate":
                     from .progress import reevaluate as extension
+                elif parts.path == "/outlook":
+                    from .outlook import outlook as extension
                 else:
                     from .reachability import reachable_area as extension
                 try:
