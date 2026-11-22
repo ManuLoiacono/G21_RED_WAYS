@@ -87,3 +87,9 @@ synthetic mode remains the explicit no-argument development mode.
 ## Trafficability layer grid (`build_slope_grid.py`)
 
 `python -m scripts.build_slope_grid` exports the engine's per-cell slope gate (`terrain_slope_deg` of the verified analytical package) to `data/processed/gale/analytical/slope_grid.bin` + `slope_grid.json` (uint8 quarter degrees, rounded up; 255 = no coverage/excluded). The app's "Team trafficability" layer reads it from `/local-data/` and colours GO / SLOW-GO / NO-GO by the selected team's slope limit. Both files are generated locally (gitignored); rerun after a new package version. Test: `scripts/tests/test_slope_grid.py`.
+
+## Line-of-sight layer grids (`build_visibility_grid.py`)
+
+`python -m scripts.build_visibility_grid` runs the service's own `prepare_visibility` (GDAL viewshed, antenna 5 m, receiver 2 m) from every POI and writes `visibility_<poi>.bin` + `visibility_grid.json` next to the analytical package (0 unknown, 1 visible, 2 occluded; same grid as `slope_grid.bin`). The app's "Line of sight from departure" layer shows the file of the selected departure POI. Geometric only, not radio coverage. Generated locally (gitignored); takes a few seconds. Test: `scripts/tests/test_visibility_grid.py`.
+
+The "Sun at the mission hour" and "Contour lines" layers need no export: they use the HiRISE elevation grid from `build_hirise_tiles.py` (sun position: Mars24 port in `app/src/terrain/marsSun.ts`, checked against the service's sunrise/sunset).
