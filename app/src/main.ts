@@ -30,6 +30,9 @@ import { createTracking } from "./mission/tracking";
 import { createScenePois } from "./mission/scenePois";
 import { requestRecommendations, requestArea, requestOutlook } from "./mission/api";
 import { createWeather } from "./weather/weather";
+import { createRenderPump } from "./renderPump";
+import { benchmark, installMotionQuality, isSlow, savePreset, savedPreset } from "./quality";
+import type { Preset } from "./look";
 import { calculationKey } from "./mission/request";
 import type { PlanRequest, ReachableArea } from "./mission/draft";
 import { createSceneArea } from "./mission/sceneArea";
@@ -51,6 +54,11 @@ let viewer!: Cesium.Viewer;
 let sceneRoutes: ReturnType<typeof createSceneRoutes> | null = null;
 let routeProfile: ReturnType<typeof createRouteProfile> | null = null;
 let tracking: ReturnType<typeof createTracking> | null = null;
+let pump: ReturnType<typeof createRenderPump> | null = null;
+/** Route chevrons animate while a calculated route is on screen (capped at 30 fps). */
+function syncRouteAnimation(visible: boolean) {
+  if (visible && activeResponse) pump?.hold("route", 30); else pump?.release("route");
+}
 /** Departure of the current request and, while tracking runs, the simulated clock (UTC ms). */
 let departureMs: number | null = null;
 let simulatedMs: number | null = null;
@@ -67,6 +75,9 @@ let loadingKey: MessageKey | null = null;
 
 function createViewer(): Cesium.Viewer {
   const v = new Cesium.Viewer("cesiumContainer", {
+    // Render on demand: an idle scene does not redraw (see renderPump.ts for what keeps animating).
+    requestRenderMode: true,
+    maximumRenderTimeChange: Infinity,
     baseLayer: false,
     baseLayerPicker: false,
     geocoder: false,
@@ -143,6 +154,7 @@ async function main() {
   Cesium.Ion.defaultAccessToken = token;
 
   viewer = createViewer();
+  pump = createRenderPump(viewer);
   // Do not use { enableCollision: true }: with this tileset it stalls tile loading (measured).
   // The camera stays above the terrain with installWheelZoom + keepCameraAboveGround.
   const tileset = await Cesium.Cesium3DTileset.fromIonAssetId(CESIUM_MARS_ASSET_ID);
@@ -171,7 +183,13 @@ async function main() {
   if (hirise) hirise.tileset.customShader = marsShader(sun);
   const tilesets = hirise ? [tileset, hirise.tileset] : [tileset];
   Object.assign(window, { hirise });
-  applyPreset(viewer, tilesets, "balanced", sun);
+  // Quality: the saved choice, otherwise "balanced" (a first-visit benchmark may lower it below).
+  let preset: Preset = savedPreset() ?? "balanced";
+  const markPreset = (p: Preset) => document.querySelectorAll<HTMLButtonElement>("#settingsMenu button[data-preset]")
+    .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === p)));
+  applyPreset(viewer, tilesets, preset, sun);
+  markPreset(preset);
+  installMotionQuality(viewer, () => preset);
 
   resetView();
 
@@ -195,8 +213,16 @@ async function main() {
   });
   // Line of sight from the departure point, and relief (sun shading at the mission hour, contours).
   const lineOfSight = addLineOfSightLayer(viewer);
-  const relief = addReliefLayers(viewer, await elevationGrid);
-  onSimulatedClock = (ms) => { relief.sun.setInstant(ms ?? departureMs); layers.refresh(); };
+  const relief = addReliefLayers(viewer, elevationGrid);
+  void relief.ready.then(() => layers.refresh());
+  // The simulated clock ticks every frame: only refresh the layers list when the sun text changes.
+  let sunKey = "";
+  onSimulatedClock = (ms) => {
+    relief.sun.setInstant(ms ?? departureMs);
+    const sun = relief.sun.isVisible() ? relief.sun.position() : null;
+    const key = sun ? `${Math.round(sun.elevationDeg)}:${Math.round(sun.azimuthDeg / 45) % 8}:${sun.elevationDeg > 0}` : "";
+    if (key !== sunKey) { sunKey = key; layers.refresh(); }
+  };
   panel.onChange((request) => {
     const shift = panel.getParcel()?.geographic_adapter?.horizontal_shift_m;
     lineOfSight.setShift(shift);
@@ -381,6 +407,7 @@ async function main() {
         get: () => missionVisible,
         set: (on) => {
           missionVisible = on;
+          syncRouteAnimation(on);
           sceneRoutes?.setVisible(on);
         },
       },
@@ -395,7 +422,7 @@ async function main() {
       legend: () => `<p class="ly-note">${esc(t("nx.areaLayerLegend"))}</p>`,
     },
   ]);
-  environment.onUpdate(() => layers.refresh());
+  environment.onUpdate(() => { layers.refresh(); pump?.kick(); });
   // The Layers panel opens and closes from its own header / collapsed pill (no HUD button).
   document.addEventListener("reachable-area-change", () => layers.refresh());
   document.addEventListener("plan-response", () => {
@@ -407,6 +434,15 @@ async function main() {
   await initialTiles;
   loadingKey = null;
   hideLoading();
+  // First visit only: once the terrain has settled, measure a few frames and fall back to "light"
+  // on slow machines. Skipped in hidden tabs (timings there are meaningless).
+  if (!savedPreset() && preset !== "light") {
+    const measure = () => {
+      if (document.hidden || savedPreset() || preset === "light") return;
+      if (isSlow(benchmark(viewer))) { preset = "light"; applyPreset(viewer, tilesets, preset, sun); markPreset(preset); pump?.kick(); }
+    };
+    const once = tileset.allTilesLoaded.addEventListener(() => { once(); window.setTimeout(measure, 2000); });
+  }
   sceneRoutes = createSceneRoutes(viewer);
   sceneArea = createSceneArea(viewer);
   if (activeArea && areaWanted) sceneArea.show(activeArea, panel.getParcel());
@@ -420,7 +456,8 @@ async function main() {
       onClock: (ms) => { weather.setNow(ms); simulatedMs = ms; onSimulatedClock?.(ms); } });
   if (activeResponse) void showSceneResponse(activeResponse);
   Object.assign(window, { missionRoutes: sceneRoutes });
-  panel.onChange(() => layers.refresh());
+  // Mission edits move markers and points on the scene: draw them.
+  panel.onChange(() => { layers.refresh(); pump?.kick(); });
 
   // Registered points are shown while the mission wizard is on its Mission step.
   const scenePois = createScenePois(viewer);
@@ -438,6 +475,8 @@ async function main() {
   panel.onChange(() => readout.setSlopeLimit(panel.getSlopeLimit()));
 
   panoLayer = addPanoramas(viewer); // points appear on their own; does not delay the mission points
+  // Panorama markers and mission points arrive asynchronously: keep drawing while they load.
+  pump?.kick(6000);
   layers.refresh();
 
   viewer.screenSpaceEventHandler.setInputAction((click: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
@@ -450,7 +489,7 @@ async function main() {
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
   showPointerOverClickables((id) => panoLayer?.setHover(id.startsWith("pano:") ? id : null));
 
-  setUpSettingsMenu((preset) => applyPreset(viewer, tilesets, preset, sun));
+  setUpSettingsMenu((chosen) => { preset = chosen; savePreset(chosen); applyPreset(viewer, tilesets, chosen, sun); pump?.kick(); });
   document.getElementById("resetView")!.onclick = resetView;
   (document.getElementById("resetView") as HTMLButtonElement).disabled = false;
   (document.getElementById("settingsBtn") as HTMLButtonElement).disabled = false;
@@ -538,7 +577,7 @@ panel.onChange((request) => {
   }, 400);
 });
 panel.onError((message) => results.failed(message));
-panel.onStale(() => { recommendationSequence += 1; areaSequence += 1; areaWanted = false; activeArea = null; sceneArea?.clear(); activeResponse = null; activeAlternative = null; results.clear(); sceneRoutes?.clear(); routeProfile?.clear(); tracking?.clear(); });
+panel.onStale(() => { recommendationSequence += 1; areaSequence += 1; areaWanted = false; activeArea = null; sceneArea?.clear(); activeResponse = null; activeAlternative = null; results.clear(); sceneRoutes?.clear(); routeProfile?.clear(); tracking?.clear(); syncRouteAnimation(false); });
 async function showSceneResponse(response: PlanResponse) {
   const alternative = activeAlternative;
   try {
@@ -546,6 +585,7 @@ async function showSceneResponse(response: PlanResponse) {
     // The scene may wait for terrain heights; skip if the result went stale or another card was picked meanwhile.
     if (activeResponse !== response || activeAlternative !== alternative) return;
     routeProfile?.show(response, panel.getParcel(), alternative); tracking?.load(response, alternative);
+    syncRouteAnimation(sceneRoutes?.isVisible() ?? false);
   }
   catch (error) { console.error(error); showToast(t("nav.sceneMismatch")); }
 }

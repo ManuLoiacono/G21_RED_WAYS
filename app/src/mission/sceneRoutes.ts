@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { whileRendering } from "../renderPump";
 import { onLanguageChange, t, tOr } from "../i18n";
 import type { Parcel, PlanResponse, Pair } from "./draft";
 import { metricToScene } from "./geography";
@@ -142,7 +143,7 @@ export function createSceneRoutes(viewer: Cesium.Viewer) {
     markers.push(...altLabels.map((l) => l.entity)); cartos.push(...altLabels.map((l) => l.carto));
     // Only drawing uses scene sampling; edits invalidate even an in-flight height request.
     try {
-      const sampled = await viewer.scene.sampleHeightMostDetailed(cartos);
+      const sampled = await whileRendering(viewer.scene.sampleHeightMostDetailed(cartos));
       if (generation !== current) return;
       sampled.forEach((c, i) => {
         if (c && Number.isFinite(c.height)) markers[i].position = new Cesium.ConstantPositionProperty(

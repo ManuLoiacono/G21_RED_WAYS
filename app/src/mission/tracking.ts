@@ -169,6 +169,8 @@ export function createTracking(viewer: Cesium.Viewer, mount: HTMLElement, grid: 
 
   /** Cheap per-frame update of the moving parts; full render only when structure changes. */
   function update() {
+    // On-demand rendering: the moving marker needs a frame each time it moves.
+    viewer.scene.requestRender();
     const { p } = planTime(t0);
     const state = stateAt(p);
     place(state);

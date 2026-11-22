@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { whileRendering } from "../renderPump";
 import { onLanguageChange, t, tOr } from "../i18n";
 import type { Parcel, PlanRequest } from "./draft";
 import { metricToScene } from "./geography";
@@ -30,7 +31,7 @@ export function createScenePois(viewer: Cesium.Viewer) {
     });
     let positions: (Cesium.Cartesian3 | undefined)[] = raw;
     try {
-      positions = await viewer.scene.clampToHeightMostDetailed(raw.map((c) => Cesium.Cartesian3.clone(c)));
+      positions = await whileRendering(viewer.scene.clampToHeightMostDetailed(raw.map((c) => Cesium.Cartesian3.clone(c))));
     } catch { /* terrain not ready: keep raw positions */ }
     if (current !== generation) return;
     // Dashed straight line between origin and destination: a visual reference, not the route.

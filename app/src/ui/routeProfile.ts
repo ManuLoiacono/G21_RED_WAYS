@@ -4,6 +4,7 @@ import { esc } from "./format";
 import type { Pair, Parcel, PlanResponse } from "../mission/draft";
 import { metricToScene } from "../mission/geography";
 import { duration } from "../mission/results";
+import { kickRender } from "../renderPump";
 import type { ElevationGrid } from "../terrain/elevationGrid";
 
 /**
@@ -157,11 +158,13 @@ export function createRouteProfile(viewer: Cesium.Viewer, grid: ElevationGrid | 
     const h = (best.z ?? 0) + a.vertical_offset_m;
     cursor.position = new Cesium.ConstantPositionProperty(Cesium.Cartesian3.fromDegrees(lon, lat, h, Cesium.Ellipsoid.MARS));
     cursor.show = best.z !== null;
+    kickRender(300);
   }
   function leave() {
     root.querySelector(".rp-hover")?.setAttribute("visibility", "hidden");
     const tip = root.querySelector<HTMLElement>(".rp-tip"); if (tip) tip.hidden = true;
     cursor.show = false;
+    kickRender(300);
   }
 
   /**
